@@ -1,0 +1,270 @@
+<?php 
+/**
+ * Plugin Name: User Status
+ * Plugin URI: http://xyz.com
+ * Description: Plugin to Handle the User Status
+ * Version: 1.0.0
+ * Author: Nilam Patel
+ * Author URI:http://xyz.com
+ * License: GPL2
+ */
+ 
+defined( 'ABSPATH' ) or die( 'No script kiddies please!' );
+
+add_action('admin_menu', 'users_status');
+
+function users_status() {
+	add_menu_page('User Status', 'User Status', 'edit_posts', 'int-user-settings', 'int_user_settings_page', 'dashicons-admin-generic');
+}
+
+function int_user_settings_page() { 
+
+global $wpdb;	
+
+if ( 'POST' == $_SERVER['REQUEST_METHOD'] && !empty( $_POST['action'] ) && $_POST['action'] == 'update-user' ) {  	
+	$updateuser_active = $_POST['updateuser-active'];
+	$updateuser_pending = $_POST['updateuser-pending'];
+	
+	if($updateuser_active == "Approve User"){
+		$portCount = count($_POST["user_status"]);	
+		foreach($_POST['user_status'] as $userid){		
+			$sqlquery = $wpdb->prepare("UPDATE club_users SET user_status='1' WHERE id=$userid");
+			$md =$wpdb->query($sqlquery);	
+				
+			$select_results = "Select * from club_users where id=$userid ORDER BY date_added DESC";
+			$result = $wpdb->get_results($select_results);
+			foreach($result as $row )
+			{
+				$cpost_id = $row->id;
+				$user_id = $row->user_id;
+				$club_user_id = $row->club_user_id;
+				$username = $row->user_email;
+				$email = $row->user_email;
+				$pass1 = $row->user_pass;
+				$first_name = $row->user_fname;
+				$last_name = $row->user_lname;
+				$nickname =  $first_name." ".$last_name;
+				$user_contact = $row->user_phone;
+				$address = $row->user_address;
+				$street_number = $row->user_street_number;
+				$street = $row->user_street;
+				
+				if($address == ""){
+					$address = $street_number." ".$street; 
+				}
+				$suburb = $row->user_suburb;
+				$state = $row->user_state;
+				$postcode = $row->user_postcode;
+				$sports= $row->club_name;
+				$sports_association = $row->association_name;
+			}
+
+			if(email_exists($email) ) {					
+				$userdata = array();
+				$userdata['ID'] = $user_id;
+				$userdata['user_pass'] = $pass1;
+				$update = wp_update_user($userdata);						
+				$error = '<div class="reg-errormsg">Thank you for approving your members request. The member has been sent a notification that their registration is now active. </div>';
+			} else {						
+				$userdata = array(
+					'user_login'    =>  $username,
+					'user_email'    =>  $email,
+					'user_pass'     =>  $pass1,
+					'first_name'    =>  $first_name,
+					'last_name'     =>  $last_name,
+					'nickname'      =>  $nickname,
+					'user_contact'   =>  $user_contact,
+					'role' => 'subscriber'
+				); 											
+				$user_id = wp_insert_user( $userdata );			
+							
+				if( is_wp_error($user_id) ) {
+					$error = '<div class="reg-errormsg">Thank you for approving your members request. The member has been sent a notification that their registration is now active.</div>';
+				} else {
+					do_action('user_register', $user_id);			
+					$success = 'You\'re successfully register';			
+					
+					$sqlquery_id = $wpdb->prepare("UPDATE club_users SET user_id=$user_id WHERE id=$userid");
+					$md_id =$wpdb->query($sqlquery_id);
+				
+					if ( !empty( $address ) )
+						update_usermeta( $user_id, 'address', $address );
+					if ( !empty( $street ) )
+						update_usermeta( $user_id, 'street', $street );
+					if ( !empty( $suburb ) )
+						update_usermeta( $user_id, 'suburb', $suburb );
+					if ( !empty( $state ) )
+						update_usermeta( $user_id, 'state', $state );
+					if ( !empty( $postcode ) )
+						update_usermeta( $user_id, 'postcode', $postcode );
+					if ( !empty( $sports) )
+						update_usermeta( $user_id, 'sports_club', $sports);
+					if ( !empty( $sports_association ) )
+						update_usermeta( $user_id, 'sports_association', $sports_association );
+					
+					$nowdate = date("d/m/Y");
+							
+					$to = $email;
+					$subject = 'Registration Successful';
+					$message = '<img src="http://www.xyz.com.au/wp-content/uploads/2017/03/logo.png" alt="">
+						<br /><br />
+						Dear '.$nickname.',<br /><br />
+						<strong>Welcome to the Shopper Community.</strong><br />Thank you for supporting both your local and community. <br />Your receives a financial benefit with every purchase you make through Shopper.  <br /><br /><a href="www.xyz.com.au/login/">Click here</a>  to login to your account and start saving!<br /><br /><br />
+						Please note: Some suppliers require you to have an additional login to their sites. You will receive your personal login details directly from the suppliers within 72 hours.
+						<br /><br />
+						TEAM SHOPPER<br />';
+					$headers = array('Content-Type: text/html; charset=UTF-8');
+					wp_mail( $to, $subject, $message, $headers );  
+					$error = '<div class="reg-errormsg">Thank you for approving your members request. The member has been sent a notification that their registration is now active.</div>';					
+					wp_reset_query();					
+				}
+			}			
+		}
+	}	
+	if($updateuser_pending == "Decline User"){
+		$portCount = count($_POST["user_status"]);	
+		foreach($_POST['user_status'] as $userid){
+			
+			$select_results = "Select * from club_users where id=$userid";
+			$result = $wpdb->get_results($select_results);
+			foreach($result as $row )
+			{
+				$email = $row->user_email;
+				$first_name = $row->user_fname;
+				$last_name = $row->user_lname;
+				$nickname =  $first_name." ".$last_name;				
+				$sports= $row->club_name;
+				$user_status_main = $row->user_status;
+				
+				/* if($user_status_main == "0"){ */
+					/* $sports= base64_decode($sports_club); */
+					$to = $email;
+					$subject = 'Pre Registration Declined';
+					$message = '<img src="http://www.xyz.com.au/wp-content/uploads/2017/03/logo.png" alt="">
+						<br /><br />
+						Dear '.$nickname.',<br /><br />
+						'.$sports_club.' has unfortunately declined your request for registration with Shopper. Your may not have recognised the name or email address you used in your pre-registration.<br />
+						If you feel that this is an error please contact your requesting approval..<br /><br /><br />
+						TEAM SHOPPER<br />';
+					$headers = array('Content-Type: text/html; charset=UTF-8');
+					wp_mail( $to, $subject, $message, $headers );  			
+				/* } */
+			}
+		
+			$sqlquery = $wpdb->prepare("UPDATE club_users SET user_status='2' WHERE id=$userid");
+			$md =$wpdb->query($sqlquery);	
+		}
+		
+		foreach($_POST['club_user_id'] as $club_user_id){
+			$userdata = array();
+			$userdata['ID'] = $club_user_id;
+			$userdata['user_pass'] = "000";
+			wp_update_user($userdata);
+		}
+	
+		$error = '<div class="reg-errormsg">You have declined this members registration request. The member has been sent a notification that their registration is now declined. </div>';
+	}
+}
+
+echo $error;
+?>
+
+  <div class="wrap">
+  <link rel="stylesheet" href="<?php echo site_url();?>/wp-content/plugins/user-report/style.css" type="text/css" />
+    <?php    echo "<h2>" . __('Pre-Registered Users' ) . "</h2>"; 
+	
+	global $wpdb;
+	
+	
+		$offset = 0;
+		$page_result = 20; 
+			
+		if(isset($_GET['pageno']))
+		{
+		 $page_value = $_GET['pageno'];
+		 if($page_value > 1)
+		 {	
+		  $offset = ($page_value - 1) * $page_result;
+		 }
+		}  
+
+		$count= 1;
+		$select_results = "Select * from club_users where user_status = 0 ORDER BY date_added DESC limit ".$offset.",".$page_result." ";
+		$result = $wpdb->get_results($select_results);
+		
+		$surl = site_url();
+		$url =  str_replace('/uc','',strtok($_SERVER["REQUEST_URI"],'?'));
+		$msurl = $surl . $url;
+				
+		echo '<form action="'.$msurl.'?page=int-user-settings" method="post">';
+		echo "<table class='userdatatable'>";
+		echo "<tr>";
+		echo '<th class="select_all"><label for="checkAll">Select All</label><input type="checkbox" id="checkAll" class="checkAll"> </th>';
+		echo '<th class="c_name">Name</th>';
+		echo '<th class="c_email">Email</th>';
+		echo '<th class="c_code">Code</th>';
+		echo '<th class="u_name">User Name</th>';
+		echo '<th class="u_email">User Email</th>';
+		echo '<th class="u_contact">User Contact</th>';
+		echo "</tr>";
+		foreach($result as $row )
+		{
+			$id = $row->id;
+			$user_id = $row->user_id;	
+			echo "<tr>";
+			echo '<td class="select_all_d"><input type="checkbox" name="user_status['.$count.']" value="'.$id.'"><input type="hidden" name="club_user_id['.$count.']" value="'.$user_id.'"></td>';
+			echo '<td class="c_name_d">'.$row->club_name.'</td>';
+			echo '<td class="c_email_d">'.$row->club_email.'</td>';
+			echo '<td class="c_code_d">'.$row->club_code.'</td>';
+			echo '<td class="u_name_d">'.$row->user_fname." ".$row->user_lname.'</td>';
+			echo '<td class="u_email_d">'.$row->user_email.'</td>';
+			echo '<td class="u_contact_d">'.$row->user_phone.'</td>';
+			echo "</tr>";
+		  	$count++;		  
+		}
+		echo "</table>";  
+		
+		echo '<table class="userdatatable-submit"><tr><td><input name="updateuser-active" type="submit" id="updateuser-active" class="submit button button-primary" value="Approve User" /><input name="updateuser-pending" type="submit" id="updateuser-pending" class="submit button button-primary" value="Decline User" /><input name="action" type="hidden" id="action" value="update-user" /></td></tr></table>';
+		
+		echo "</form>";  
+		
+		$sd = "Select COUNT(user_id) as c from club_users where user_status = 0";
+		$cd = $wpdb->get_results($sd);
+		$counts = $cd[0]->c;		
+		if(isset($counts)) {
+			$c = $counts;
+		} else {
+			$c = 50;
+		}
+		echo "<div class='pagination'>";
+		$pagecount = $c; 		
+		$num = $pagecount / $page_result ;
+		
+		
+		if($c > 21){
+			if($_GET['pageno'] > 1)
+			{
+			 echo "<a href = '".$msurl."?page=int-user-settings&pageno=".($_GET['pageno'] - 1)." '> < Prev </a>";
+			}
+			for($i = 1 ; $i <= 3 ; $i++)
+			{
+			 echo "<a href = '".$msurl."?page=int-user-settings&pageno=". $i ."' style='margin-right: 20px;'>". $i ."</a>";
+			}
+			if($num != 1)
+			{
+			 echo "<a href = '".$msurl."?page=int-user-settings&pageno=".($_GET['pageno'] + 1)."'> Next > </a>";
+			}
+		}
+		
+		echo "</div>";
+	?>
+	<?php
+		echo '<div class="exportcsv"><a href="'.site_url().'/all-inactive-csv.php" class="btn" target="_blank">Export CSV</a></div>';
+	?>
+   
+   
+   
+   
+</div>
+
+<?php } ?>
